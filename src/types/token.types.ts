@@ -12,5 +12,16 @@ export interface Token {
   blockchain_hash?: string;
   created_at: string;
 }
+export interface TokenHolder {
+  id: number;
+  user_id: number;
+  username: string;
+  email: string;
+  amount: number;
+  total_value: number;
+  price_per_token: number;
+  percentage_ownership: number;
+  purchase_date: string;
+}
 
 

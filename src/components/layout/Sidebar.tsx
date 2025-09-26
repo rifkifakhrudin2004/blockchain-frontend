@@ -13,6 +13,7 @@ import {
   ChartBarIcon,
   UsersIcon,
   ArrowRightOnRectangleIcon,
+  PlusIcon
 } from '@heroicons/react/24/outline';
 
 interface SidebarProps {
@@ -35,7 +36,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
   const adminMenuItems = [
     { name: 'Dashboard', href: '/dashboard/admin', icon: HomeIcon },
     { name: 'My Projects', href: '/dashboard/admin/projects', icon: CubeTransparentIcon },
-    // { name: 'Create Project', href: '/dashboard/admin/projects/create', icon: CubeTransparentIcon },
     { name: 'Transactions', href: '/dashboard/admin/transactions', icon: ArrowsRightLeftIcon },
     { name: 'Profit Distribution', href: '/dashboard/admin/profits', icon: CurrencyDollarIcon },
   ];
@@ -43,6 +43,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
   const userMenuItems = [
     { name: 'Dashboard', href: '/dashboard/user', icon: HomeIcon },
     { name: 'Browse Projects', href: '/dashboard/user/projects', icon: CubeTransparentIcon },
+    { name: 'Ajukan Project', href: '/dashboard/user/ajukan-project', icon: PlusIcon },
     { name: 'My Tokens', href: '/dashboard/user/tokens', icon: CreditCardIcon },
     { name: 'My Profits', href: '/dashboard/user/profits', icon: CurrencyDollarIcon },
   ];
@@ -60,7 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
       )}
       
       <div className={cn(
-        'fixed inset-y-0 left-0 z-30 w-64 bg-white shadow-lg transform transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:inset-0',
+        'fixed inset-y-0 left-0 z-30 w-52 bg-white shadow-lg transform transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:inset-0',
         isOpen ? 'translate-x-0' : '-translate-x-full'
       )}>
         <div className="flex flex-col h-full pt-5 pb-4 overflow-y-auto">

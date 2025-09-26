@@ -1,107 +1,177 @@
 import React from 'react';
 import { Button } from '@/components/ui/Button';
-import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 
 interface PaginationProps {
   currentPage: number;
   totalPages: number;
-  hasNextPage: boolean;
-  hasPreviousPage: boolean;
+  totalItems: number;
+  itemsPerPage: number;
   onPageChange: (page: number) => void;
+  onItemsPerPageChange: (itemsPerPage: number) => void;
+  className?: string;
 }
+
+const ITEMS_PER_PAGE_OPTIONS = [5, 10, 20, 50];
 
 export const Pagination: React.FC<PaginationProps> = ({
   currentPage,
   totalPages,
-  hasNextPage,
-  hasPreviousPage,
+  totalItems,
+  itemsPerPage,
   onPageChange,
+  onItemsPerPageChange,
+  className = '',
 }) => {
-  const getPageNumbers = () => {
-    const pages = [];
-    const maxVisible = 5;
-    
-    if (totalPages <= maxVisible) {
-      for (let i = 1; i <= totalPages; i++) {
-        pages.push(i);
-      }
-    } else {
-      const start = Math.max(1, currentPage - 2);
-      const end = Math.min(totalPages, start + maxVisible - 1);
-      
-      for (let i = start; i <= end; i++) {
-        pages.push(i);
-      }
+  const startItem = totalItems === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
+  const endItem = Math.min(currentPage * itemsPerPage, totalItems);
+
+  const getVisiblePageNumbers = () => {
+    const delta = 2; // Show 2 pages before and after current page
+    const range = [];
+    const rangeWithDots = [];
+
+    // Calculate the range of page numbers to show
+    const startPage = Math.max(2, currentPage - delta);
+    const endPage = Math.min(totalPages - 1, currentPage + delta);
+
+    for (let i = startPage; i <= endPage; i++) {
+      range.push(i);
     }
-    
-    return pages;
+
+    // Add first page
+    if (currentPage - delta > 2) {
+      rangeWithDots.push(1, '...');
+    } else {
+      rangeWithDots.push(1);
+    }
+
+    // Add the calculated range
+    rangeWithDots.push(...range);
+
+    // Add last page
+    if (currentPage + delta < totalPages - 1) {
+      rangeWithDots.push('...', totalPages);
+    } else if (totalPages > 1) {
+      rangeWithDots.push(totalPages);
+    }
+
+    // Remove duplicates and return
+    return rangeWithDots.filter((item, index, arr) => {
+      if (item === '...') return true;
+      return arr.indexOf(item) === index;
+    });
   };
 
-  if (totalPages <= 1) return null;
+  // Don't render pagination if there's only one page or no items
+  if (totalPages <= 1) {
+    return totalItems > 0 ? (
+      <div className={`flex justify-between items-center mt-6 ${className}`}>
+        <div className="text-sm text-gray-700">
+          Showing {totalItems} {totalItems === 1 ? 'result' : 'results'}
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="items-per-page" className="text-sm text-gray-700">
+            Show:
+          </label>
+          <select
+            id="items-per-page"
+            value={itemsPerPage}
+            onChange={(e) => onItemsPerPageChange(Number(e.target.value))}
+            className="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          >
+            {ITEMS_PER_PAGE_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    ) : null;
+  }
 
   return (
-    <div className="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 sm:px-6">
-      <div className="flex flex-1 justify-between sm:hidden">
+    <div className={`flex flex-col sm:flex-row justify-between items-center gap-4 mt-6 ${className}`}>
+      {/* Results info and items per page selector */}
+      <div className="flex flex-col sm:flex-row items-center gap-4">
+        <div className="text-sm text-gray-700">
+          Showing {startItem} to {endItem} of {totalItems} results
+        </div>
+        
+        <div className="flex items-center gap-2">
+          <label htmlFor="items-per-page-main" className="text-sm text-gray-700">
+            Show:
+          </label>
+          <select
+            id="items-per-page-main"
+            value={itemsPerPage}
+            onChange={(e) => onItemsPerPageChange(Number(e.target.value))}
+            className="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          >
+            {ITEMS_PER_PAGE_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Pagination controls */}
+      <div className="flex items-center gap-2">
         <Button
           variant="secondary"
           size="sm"
           onClick={() => onPageChange(currentPage - 1)}
-          disabled={!hasPreviousPage}
+          disabled={currentPage === 1}
+          className="px-3 py-1"
         >
           Previous
         </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => onPageChange(currentPage + 1)}
-          disabled={!hasNextPage}
-        >
-          Next
-        </Button>
-      </div>
-      
-      <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm text-gray-700">
-            Page <span className="font-medium">{currentPage}</span> of{' '}
-            <span className="font-medium">{totalPages}</span>
-          </p>
-        </div>
-        
-        <div>
-          <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm">
-            <button
-              onClick={() => onPageChange(currentPage - 1)}
-              disabled={!hasPreviousPage}
-              className="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <ChevronLeftIcon className="h-5 w-5" />
-            </button>
+
+        <div className="flex gap-1">
+          {getVisiblePageNumbers().map((pageNumber, index) => {
+            if (pageNumber === '...') {
+              return (
+                <span 
+                  key={`dots-${index}`} 
+                  className="px-3 py-1 text-gray-500 select-none"
+                >
+                  ...
+                </span>
+              );
+            }
+
+            const page = pageNumber as number;
+            const isCurrentPage = currentPage === page;
             
-            {getPageNumbers().map((page) => (
+            return (
               <button
                 key={page}
                 onClick={() => onPageChange(page)}
-                className={`relative inline-flex items-center px-4 py-2 text-sm font-semibold ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 ${
-                  page === currentPage
-                    ? 'bg-blue-600 text-white'
-                    : 'text-gray-900'
+                disabled={isCurrentPage}
+                className={`px-3 py-1 text-sm rounded transition-colors min-w-[2.5rem] ${
+                  isCurrentPage
+                    ? 'bg-blue-600 text-white cursor-default'
+                    : 'text-gray-700 hover:bg-gray-100 active:bg-gray-200'
                 }`}
               >
                 {page}
               </button>
-            ))}
-            
-            <button
-              onClick={() => onPageChange(currentPage + 1)}
-              disabled={!hasNextPage}
-              className="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <ChevronRightIcon className="h-5 w-5" />
-            </button>
-          </nav>
+            );
+          })}
         </div>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={currentPage === totalPages}
+          className="px-3 py-1"
+        >
+          Next
+        </Button>
       </div>
     </div>
   );
-};
+};  

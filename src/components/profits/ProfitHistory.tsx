@@ -4,12 +4,20 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { TOKEN_KEY } from '@/lib/constants';
+import { Pagination } from '@/components/common/Pagination';
 import { ProfitDistribution, UserProfitRecord, Project } from '@/types/index.types';
 
 interface ProfitHistoryProps {
   userRole?: 'admin' | 'user';
   projectId?: string;
   userId?: number;
+}
+
+interface PaginationState {
+  currentPage: number;
+  itemsPerPage: number;
+  totalItems: number;
+  totalPages: number;
 }
 
 // Helper function to get token with fallback methods
@@ -64,12 +72,27 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [searchTerm, setSearchTerm] = useState('');
 
+  // Pagination states
+  const [pagination, setPagination] = useState<PaginationState>({
+    currentPage: 1,
+    itemsPerPage: 10,
+    totalItems: 0,
+    totalPages: 0
+  });
+
+  const [userProfitsPagination, setUserProfitsPagination] = useState<PaginationState>({
+    currentPage: 1,
+    itemsPerPage: 10,
+    totalItems: 0,
+    totalPages: 0
+  });
+
   useEffect(() => {
     if (userRole === 'admin') {
       fetchProjects();
     }
     fetchData();
-  }, [selectedProjectId, userRole, projectId]);
+  }, [selectedProjectId, userRole, projectId, pagination.currentPage, pagination.itemsPerPage, userProfitsPagination.currentPage, userProfitsPagination.itemsPerPage]);
 
   useEffect(() => {
     if (distributions.length > 0) {
@@ -119,17 +142,39 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
         console.log('API URL:', url);
         
         const response = await axios.get(url, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { Authorization: `Bearer ${token}` },
+          params: {
+            page: pagination.currentPage,
+            limit: pagination.itemsPerPage,
+            sortBy,
+            sortOrder,
+            search: searchTerm
+          }
         });
         
         console.log('API Response:', response.data);
-        console.log('Distributions data:', response.data.data);
-        setDistributions(response.data.data || []);
+        const { data, meta } = response.data;
+        setDistributions(data || []);
+        
+        // Update pagination info
+        setPagination(prev => ({
+          ...prev,
+          totalItems: meta?.total || 0,
+          totalPages: meta?.totalPages || 0
+        }));
         
       } else if (userRole === 'user') {
         console.log('Fetching user profit history');
-        const params = selectedProjectId ? `?projectId=${selectedProjectId}` : '';
-        const url = `${process.env.NEXT_PUBLIC_API_URL}/profits/my-profits${params}`;
+        const params = new URLSearchParams({
+          page: userProfitsPagination.currentPage.toString(),
+          limit: userProfitsPagination.itemsPerPage.toString()
+        });
+        
+        if (selectedProjectId) {
+          params.append('projectId', selectedProjectId);
+        }
+        
+        const url = `${process.env.NEXT_PUBLIC_API_URL}/profits/my-profits?${params.toString()}`;
         console.log('API URL:', url);
         
         const response = await axios.get(url, {
@@ -137,7 +182,15 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
         });
         
         console.log('API Response:', response.data);
-        setUserProfits(response.data.data || []);
+        const { data, meta } = response.data;
+        setUserProfits(data || []);
+        
+        // Update pagination info
+        setUserProfitsPagination(prev => ({
+          ...prev,
+          totalItems: meta?.total || 0,
+          totalPages: meta?.totalPages || 0
+        }));
         
       } else {
         console.log('Conditions not met for fetching data');
@@ -171,44 +224,28 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
     setSummaryStats(stats);
   };
 
-  const sortDistributions = (distributions: ProfitDistribution[]) => {
-    return [...distributions].sort((a, b) => {
-      let aValue, bValue;
-      
-      switch (sortBy) {
-        case 'date':
-          aValue = new Date(a.distribution_date).getTime();
-          bValue = new Date(b.distribution_date).getTime();
-          break;
-        case 'profit':
-          aValue = a.total_profit;
-          bValue = b.total_profit;
-          break;
-        case 'status':
-          aValue = a.status;
-          bValue = b.status;
-          break;
-        default:
-          aValue = new Date(a.distribution_date).getTime();
-          bValue = new Date(b.distribution_date).getTime();
-      }
-      
-      if (sortOrder === 'asc') {
-        return aValue > bValue ? 1 : -1;
-      } else {
-        return aValue < bValue ? 1 : -1;
-      }
-    });
+  const handlePageChange = (page: number) => {
+    if (userRole === 'admin') {
+      setPagination(prev => ({ ...prev, currentPage: page }));
+    } else {
+      setUserProfitsPagination(prev => ({ ...prev, currentPage: page }));
+    }
   };
 
-  const filterDistributions = (distributions: ProfitDistribution[]) => {
-    if (!searchTerm) return distributions;
-    
-    return distributions.filter(d => 
-      d.project_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      d.blockchain_hash?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      d.status.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+  const handleItemsPerPageChange = (itemsPerPage: number) => {
+    if (userRole === 'admin') {
+      setPagination(prev => ({ 
+        ...prev, 
+        currentPage: 1, 
+        itemsPerPage 
+      }));
+    } else {
+      setUserProfitsPagination(prev => ({ 
+        ...prev, 
+        currentPage: 1, 
+        itemsPerPage 
+      }));
+    }
   };
 
   const formatCurrency = (amount: number) => {
@@ -283,6 +320,21 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
     document.body.removeChild(a);
   };
 
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    // Reset to first page when searching
+    setPagination(prev => ({ ...prev, currentPage: 1 }));
+  };
+
+  const handleSortChange = (newSortBy: 'date' | 'profit' | 'status', newSortOrder?: 'asc' | 'desc') => {
+    setSortBy(newSortBy);
+    if (newSortOrder) {
+      setSortOrder(newSortOrder);
+    }
+    // Reset to first page when sorting
+    setPagination(prev => ({ ...prev, currentPage: 1 }));
+  };
+
   if (loading) {
     return (
       <div className="flex justify-center items-center p-8">
@@ -292,7 +344,7 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
     );
   }
 
-  const sortedAndFilteredDistributions = filterDistributions(sortDistributions(distributions));
+  const currentPagination = userRole === 'admin' ? pagination : userProfitsPagination;
 
   return (
     <div className="bg-white rounded-lg shadow-md">
@@ -348,7 +400,7 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
                   <input
                     type="text"
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => handleSearchChange(e.target.value)}
                     placeholder="Search by project ID, hash, or status..."
                     className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
                   />
@@ -362,7 +414,7 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
                   <div className="flex space-x-2">
                     <select
                       value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as 'date' | 'profit' | 'status')}
+                      onChange={(e) => handleSortChange(e.target.value as 'date' | 'profit' | 'status')}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
                     >
                       <option value="date">Date</option>
@@ -370,7 +422,7 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
                       <option value="status">Status</option>
                     </select>
                     <button
-                      onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                      onClick={() => handleSortChange(sortBy, sortOrder === 'asc' ? 'desc' : 'asc')}
                       className="px-3 py-2 border border-gray-300 rounded-md hover:bg-gray-50"
                     >
                       {sortOrder === 'asc' ? '↑' : '↓'}
@@ -433,15 +485,15 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
               )}
 
               {/* Distribution List */}
-              {sortedAndFilteredDistributions.length > 0 ? (
+              {distributions.length > 0 ? (
                 <div className="space-y-4">
                   <div className="flex justify-between items-center">
                     <h3 className="text-lg font-medium text-gray-900">
-                      Distribution Records ({sortedAndFilteredDistributions.length})
+                      Distribution Records ({currentPagination.totalItems})
                     </h3>
                   </div>
 
-                  {sortedAndFilteredDistributions.map((distribution, index) => (
+                  {distributions.map((distribution, index) => (
                     <div
                       key={distribution.id}
                       className="bg-gradient-to-r from-gray-50 to-white rounded-lg p-6 border border-gray-200 hover:shadow-md transition-shadow"
@@ -449,7 +501,7 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
                       <div className="flex justify-between items-start mb-4">
                         <div className="flex items-center space-x-3">
                           <div className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
-                            #{index + 1}
+                            #{(currentPagination.currentPage - 1) * currentPagination.itemsPerPage + index + 1}
                           </div>
                           <span className={getStatusBadge(distribution.status)}>
                             {distribution.status.charAt(0).toUpperCase() + distribution.status.slice(1)}
@@ -525,6 +577,17 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
                       )}
                     </div>
                   ))}
+
+                  {/* Pagination for Admin */}
+                  <Pagination
+                    currentPage={pagination.currentPage}
+                    totalPages={pagination.totalPages}
+                    totalItems={pagination.totalItems}
+                    itemsPerPage={pagination.itemsPerPage}
+                    onPageChange={handlePageChange}
+                    onItemsPerPageChange={handleItemsPerPageChange}
+                    className="mt-8"
+                  />
                 </div>
               ) : (
                 <div className="text-center py-12">
@@ -544,7 +607,7 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
                   </p>
                   {searchTerm && (
                     <button
-                      onClick={() => setSearchTerm('')}
+                      onClick={() => handleSearchChange('')}
                       className="text-blue-600 hover:text-blue-800"
                     >
                       Clear search
@@ -567,84 +630,97 @@ export const ProfitHistory: React.FC<ProfitHistoryProps> = ({
             </div>
           )
         ) : (
-          // User Profit History (unchanged from original)
-          userProfits.length > 0 ? (
-            <div className="space-y-4">
-              {userProfits.map((profit) => (
-                <div
-                  key={profit.id}
-                  className="bg-gray-50 rounded-lg p-4 border"
-                >
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <h3 className="font-medium text-gray-900">{profit.project_name}</h3>
-                      <p className="text-sm text-gray-600">{profit.project_id}</p>
+          // User Profit History
+          <>
+            {userProfits.length > 0 ? (
+              <div className="space-y-4">
+                {userProfits.map((profit) => (
+                  <div
+                    key={profit.id}
+                    className="bg-gray-50 rounded-lg p-4 border"
+                  >
+                    <div className="flex justify-between items-start mb-3">
+                      <div>
+                        <h3 className="font-medium text-gray-900">{profit.project_name}</h3>
+                        <p className="text-sm text-gray-600">{profit.project_id}</p>
+                      </div>
+                      <span className="text-sm text-gray-500">
+                        {formatDate(profit.distribution_date)}
+                      </span>
                     </div>
-                    <span className="text-sm text-gray-500">
-                      {formatDate(profit.distribution_date)}
-                    </span>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <span className="text-sm text-gray-600">Your Tokens:</span>
+                        <p className="font-medium text-gray-900">
+                          {profit.token_amount.toLocaleString()} tokens
+                        </p>
+                      </div>
+
+                      <div>
+                        <span className="text-sm text-gray-600">Profit Received:</span>
+                        <p className="text-lg font-semibold text-green-600">
+                          {formatCurrency(profit.profit_amount)}
+                        </p>
+                      </div>
+
+                      <div>
+                        <span className="text-sm text-gray-600">Profit per Token:</span>
+                        <p className="font-medium text-gray-900">
+                          {formatCurrency(profit.profit_amount / profit.token_amount)}
+                        </p>
+                      </div>
+                    </div>
                   </div>
+                ))}
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* User Profit Summary */}
+                <div className="bg-blue-50 rounded-lg p-4 border border-blue-200 mt-6">
+                  <h3 className="font-medium text-blue-900 mb-2">Total Summary</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <span className="text-sm text-gray-600">Your Tokens:</span>
-                      <p className="font-medium text-gray-900">
-                        {profit.token_amount.toLocaleString()} tokens
+                      <span className="text-sm text-blue-700">Total Profit Received:</span>
+                      <p className="text-xl font-bold text-blue-900">
+                        {formatCurrency(userProfits.reduce((sum, profit) => sum + profit.profit_amount, 0))}
                       </p>
                     </div>
-
                     <div>
-                      <span className="text-sm text-gray-600">Profit Received:</span>
-                      <p className="text-lg font-semibold text-green-600">
-                        {formatCurrency(profit.profit_amount)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <span className="text-sm text-gray-600">Profit per Token:</span>
-                      <p className="font-medium text-gray-900">
-                        {formatCurrency(profit.profit_amount / profit.token_amount)}
+                      <span className="text-sm text-blue-700">Total Distributions:</span>
+                      <p className="text-xl font-bold text-blue-900">
+                        {userProfits.length} times
                       </p>
                     </div>
                   </div>
                 </div>
-              ))}
 
-              {/* Summary */}
-              <div className="bg-blue-50 rounded-lg p-4 border border-blue-200 mt-6">
-                <h3 className="font-medium text-blue-900 mb-2">Total Summary</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <span className="text-sm text-blue-700">Total Profit Received:</span>
-                    <p className="text-xl font-bold text-blue-900">
-                      {formatCurrency(userProfits.reduce((sum, profit) => sum + profit.profit_amount, 0))}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-sm text-blue-700">Total Distributions:</span>
-                    <p className="text-xl font-bold text-blue-900">
-                      {userProfits.length} times
-                    </p>
-                  </div>
+                {/* Pagination for User */}
+                <Pagination
+                  currentPage={userProfitsPagination.currentPage}
+                  totalPages={userProfitsPagination.totalPages}
+                  totalItems={userProfitsPagination.totalItems}
+                  itemsPerPage={userProfitsPagination.itemsPerPage}
+                  onPageChange={handlePageChange}
+                  onItemsPerPageChange={handleItemsPerPageChange}
+                  className="mt-6"
+                />
+              </div>
+            ) : (
+              <div className="text-center py-12">
+                <div className="text-gray-400 mb-4">
+                  <svg className="mx-auto h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+                  </svg>
                 </div>
+                <h3 className="text-lg font-medium text-gray-900 mb-2">No Profit History</h3>
+                <p className="text-gray-500">
+                  No profit distributions received yet
+                </p>
+                <p className="text-sm text-gray-400 mt-2">
+                  Profit distributions will appear here when admins distribute profits for projects you have tokens in
+                </p>
               </div>
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <div className="text-gray-400 mb-4">
-                <svg className="mx-auto h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No Profit History</h3>
-              <p className="text-gray-500">
-                No profit distributions received yet
-              </p>
-              <p className="text-sm text-gray-400 mt-2">
-                Profit distributions will appear here when admins distribute profits for projects you have tokens in
-              </p>
-            </div>
-          )
+            )}
+          </>
         )}
       </div>
     </div>

@@ -29,3 +29,12 @@ export interface PaginationParams {
 export interface ApiResponseWithPagination<T = any> extends APIResponse<T> {
   pagination: PaginationInfo;
 }
+
+export interface InvestorStats {
+  total_investors: number;
+  total_tokens_sold: number;
+  total_investment: number;
+  average_investment: number;
+  first_investment: string;
+  latest_investment: string;
+}

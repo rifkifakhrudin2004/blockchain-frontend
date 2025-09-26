@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { projectsAPI } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -18,6 +18,22 @@ export const ProjectForm: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
+  // Auto-calculate token values when initial_capital or total_tokens changes
+  useEffect(() => {
+    if (formData.initial_capital && formData.total_tokens) {
+      const capital = Number(formData.initial_capital);
+      const tokens = Number(formData.total_tokens);
+      
+      if (!isNaN(capital) && !isNaN(tokens) && capital > 0 && tokens > 0) {
+        const calculatedPrice = capital / tokens;
+        setFormData(prev => ({
+          ...prev,
+          token_price: calculatedPrice.toString()
+        }));
+      }
+    }
+  }, [formData.initial_capital, formData.total_tokens]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -31,20 +47,15 @@ export const ProjectForm: React.FC = () => {
     
     if (!formData.name) newErrors.name = 'Project name is required';
     if (!formData.description) newErrors.description = 'Description is required';
-    if (!formData.total_tokens) {
-      newErrors.total_tokens = 'Total tokens is required';
-    } else if (isNaN(Number(formData.total_tokens)) || Number(formData.total_tokens) <= 0) {
-      newErrors.total_tokens = 'Total tokens must be a positive number';
-    }
-    if (!formData.token_price) {
-      newErrors.token_price = 'Token price is required';
-    } else if (isNaN(Number(formData.token_price)) || Number(formData.token_price) <= 0) {
-      newErrors.token_price = 'Token price must be a positive number';
-    }
     if (!formData.initial_capital) {
       newErrors.initial_capital = 'Initial capital is required';
     } else if (isNaN(Number(formData.initial_capital)) || Number(formData.initial_capital) <= 0) {
       newErrors.initial_capital = 'Initial capital must be a positive number';
+    }
+    if (!formData.total_tokens) {
+      newErrors.total_tokens = 'Total tokens is required';
+    } else if (isNaN(Number(formData.total_tokens)) || Number(formData.total_tokens) <= 0) {
+      newErrors.total_tokens = 'Total tokens must be a positive number';
     }
     
     setErrors(newErrors);
@@ -73,6 +84,18 @@ export const ProjectForm: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Format currency for display
+  const formatCurrency = (value: string) => {
+    const num = Number(value);
+    if (isNaN(num)) return '';
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(num);
   };
 
   return (
@@ -109,35 +132,66 @@ export const ProjectForm: React.FC = () => {
               )}
             </div>
             
-            <Input
-              label="Total Tokens"
-              type="number"
-              name="total_tokens"
-              value={formData.total_tokens}
-              onChange={handleChange}
-              error={errors.total_tokens}
-              required
-            />
+            {/* Initial Capital - Input pertama */}
+            <div className="space-y-1">
+              <Input
+                label="Initial Capital (IDR)"
+                type="number"
+                name="initial_capital"
+                value={formData.initial_capital}
+                onChange={handleChange}
+                error={errors.initial_capital}
+                placeholder="e.g. 10000000"
+                required
+              />
+              {formData.initial_capital && (
+                <p className="text-sm text-gray-600">
+                  Modal: {formatCurrency(formData.initial_capital)}
+                </p>
+              )}
+            </div>
             
-            <Input
-              label="Token Price (IDR)"
-              type="number"
-              name="token_price"
-              value={formData.token_price}
-              onChange={handleChange}
-              error={errors.token_price}
-              required
-            />
+            {/* Total Tokens - Input kedua */}
+            <div className="space-y-1">
+              <Input
+                label="Total Tokens"
+                type="number"
+                name="total_tokens"
+                value={formData.total_tokens}
+                onChange={handleChange}
+                error={errors.total_tokens}
+                placeholder="e.g. 1000"
+                required
+              />
+              {formData.total_tokens && (
+                <p className="text-sm text-gray-600">
+                  Jumlah Token: {Number(formData.total_tokens).toLocaleString('id-ID')} tokens
+                </p>
+              )}
+            </div>
             
-            <Input
-              label="Initial Capital (IDR)"
-              type="number"
-              name="initial_capital"
-              value={formData.initial_capital}
-              onChange={handleChange}
-              error={errors.initial_capital}
-              required
-            />
+            {/* Token Price - Auto calculated, readonly */}
+            <div className="space-y-1">
+              <label className="block text-sm font-medium text-gray-700">
+                Token Price (IDR) - <span className="text-blue-600 text-xs">Auto-calculated</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={formData.token_price ? Number(formData.token_price).toLocaleString('id-ID') : ''}
+                  readOnly
+                  className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-gray-50 text-gray-700 cursor-not-allowed"
+                  placeholder="Will be calculated automatically"
+                />
+              </div>
+              {formData.token_price && (
+                <div className="space-y-1">
+                  <p className="text-sm text-green-600">
+                    Harga per Token: {formatCurrency(formData.token_price)}
+                  </p>
+                </div>
+              )}
+            </div>
 
             {errors.submit && (
               <div className="text-red-600 text-sm text-center">
@@ -158,6 +212,7 @@ export const ProjectForm: React.FC = () => {
                 type="submit"
                 loading={loading}
                 className="flex-1"
+                disabled={!formData.initial_capital || !formData.total_tokens || !formData.token_price}
               >
                 Create Project
               </Button>

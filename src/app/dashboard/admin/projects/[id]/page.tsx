@@ -1,351 +1,349 @@
-// src/app/dashboard/admin/projects/[id]/page.tsx
 'use client';
-
-import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useProject } from '@/hooks/useProjects';
-import { useTokens } from '@/hooks/useTokens';
-import { useTransactions } from '@/hooks/useTransactions';
-import { useProfits } from '@/hooks/useProfits';
-import { useAuth } from '@/hooks/useAuth';
-import ProjectDetails from '@/components/projects/ProjectDetails';
-import { Token, Transaction, ProfitDistribution } from '@/types/index.types';
+import { Header } from '@/components/layout/Header';
+import { Sidebar } from '@/components/layout/Sidebar';
+import { Card, CardContent, CardHeader } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Loading } from '@/components/common/Loading';
+import { Project } from '@/types/index.types';
+import { projectsAPI } from '@/lib/api';
+import { formatCurrency, formatNumber, formatDate, getStatusColor } from '@/lib/utils';
 
-const AdminProjectDetailsPage = () => {
-  const params = useParams();
+export default function AdminProjectDetailPage() {
+  const { user } = useAuth();
   const router = useRouter();
-  const { isAuthenticated, isAdmin } = useAuth();
-  const projectId = params?.id as string;
-
-  const { project, loading: projectLoading, error: projectError } = useProject(projectId);
-  const { fetchTokensByProject } = useTokens();
-  const { fetchTransactionsByProject } = useTransactions();
-  const { fetchProfitHistory } = useProfits();
-
-  const [tokens, setTokens] = useState<Token[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [profitHistory, setProfitHistory] = useState<ProfitDistribution[]>([]);
-  const [activeTab, setActiveTab] = useState<'overview' | 'tokens' | 'transactions' | 'profits'>('overview');
-  const [loading, setLoading] = useState(false);
+  const params = useParams();
+  const projectId = params.id as string;
+  
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [project, setProject] = useState<Project | null>(null);
+  const [projectStats, setProjectStats] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!isAuthenticated() || !isAdmin()) {
-      router.push('/auth/login');
+    if (user && user.role !== 'admin') {
+      router.push('/dashboard/user');
       return;
     }
-  }, [isAuthenticated, isAdmin, router]);
-
-  useEffect(() => {
-    if (project) {
-      loadData();
+    if (projectId) {
+      fetchProjectData();
     }
-  }, [project]);
+  }, [user, router, projectId]);
 
-  const loadData = async () => {
-    if (!project) return;
-    
-    setLoading(true);
+  const fetchProjectData = async () => {
     try {
-      const [tokensData, transactionsData, profitsData] = await Promise.all([
-        fetchTokensByProject(project.project_id),
-        fetchTransactionsByProject(project.project_id),
-        fetchProfitHistory(project.project_id),
+      setLoading(true);
+      
+      // Fetch both project details and stats in parallel
+      const [projectResponse, statsResponse] = await Promise.all([
+        projectsAPI.getById(projectId),
+        projectsAPI.getStats(projectId)
       ]);
       
-      setTokens(tokensData);
-      setTransactions(transactionsData);
-      setProfitHistory(profitsData);
+      setProject(projectResponse.data.data);
+      setProjectStats(statsResponse.data.data);
+      
     } catch (error) {
-      console.error('Error loading project data:', error);
+      console.error('Error fetching project data:', error);
     } finally {
       setLoading(false);
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
+  if (!user || user.role !== 'admin') {
+    return null;
+  }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString();
-  };
-
-  if (projectLoading) {
+  if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+      <div className="min-h-screen bg-gray-50 flex flex-col">
+        <Header onMenuToggle={() => setSidebarOpen(!sidebarOpen)} />
+        <div className="flex flex-1 overflow-hidden">
+          <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+          <main className="flex-1 overflow-y-auto">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <Loading />
+            </div>
+          </main>
+        </div>
       </div>
     );
   }
 
-  if (projectError || !project) {
+  if (!project) {
     return (
-      <div className="text-center py-12">
-        <h2 className="text-2xl font-semibold text-gray-900 mb-4">Project Not Found</h2>
-        <p className="text-gray-600 mb-4">{projectError || 'The requested project could not be found.'}</p>
-        <Link href="/dashboard/admin/projects" className="text-indigo-600 hover:text-indigo-800">
-          Back to Projects
-        </Link>
+      <div className="min-h-screen bg-gray-50 flex flex-col">
+        <Header onMenuToggle={() => setSidebarOpen(!sidebarOpen)} />
+        <div className="flex flex-1 overflow-hidden">
+          <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+          <main className="flex-1 overflow-y-auto">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <div className="text-center">
+                <h1 className="text-xl font-bold text-gray-900">Project Not Found</h1>
+                <p className="text-gray-600 mt-2">The project you're looking for doesn't exist.</p>
+                <Link href="/dashboard/admin/projects" className="mt-4 inline-block">
+                  <Button>Back to Projects</Button>
+                </Link>
+              </div>
+            </div>
+          </main>
+        </div>
       </div>
     );
   }
 
-  const tabs = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'tokens', label: `Tokens (${tokens.length})` },
-    { id: 'transactions', label: `Transactions (${transactions.length})` },
-    { id: 'profits', label: `Profit History (${profitHistory.length})` },
-  ];
+  const progress = ((project.total_tokens - project.available_tokens) / project.total_tokens) * 100;
+  const investorCount = projectStats?.investor_count || 0;
+  const tokensSold = projectStats?.tokens_sold || (project.total_tokens - project.available_tokens);
+  const profitDistributionsCount = projectStats?.profit_distributions_count || 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <Link 
-            href="/dashboard/admin/projects" 
-            className="text-indigo-600 hover:text-indigo-800 text-sm font-medium mb-2 inline-block"
-          >
-            ← Back to Projects
-          </Link>
-          <h1 className="text-2xl font-bold text-gray-900">Project Details</h1>
-        </div>
-        <Link
-          href={`/dashboard/admin/profits?project=${project.project_id}`}
-          className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700"
-        >
-          Distribute Profits
-        </Link>
-      </div>
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      <Header onMenuToggle={() => setSidebarOpen(!sidebarOpen)} />
+      
+      <div className="flex flex-1 overflow-hidden">
+        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        
+        <main className="flex-1 overflow-y-auto">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            {/* Breadcrumb */}
+            <div className="mb-6">
+              <nav className="flex text-sm text-gray-600">
+                <Link href="/dashboard/admin/projects" className="hover:text-gray-900">
+                  Projects
+                </Link>
+                <span className="mx-2">/</span>
+                <span className="text-gray-900">{project.name}</span>
+              </nav>
+            </div>
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200">
-        <nav className="-mb-px flex space-x-8">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`whitespace-nowrap pb-2 px-1 border-b-2 font-medium text-sm ${
-                activeTab === tab.id
-                  ? 'border-indigo-500 text-indigo-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-      </div>
+            <div className="grid lg:grid-cols-3 gap-8">
+              {/* Main Content */}
+              <div className="lg:col-span-2">
+                <Card>
+                  <CardHeader>
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h1 className="text-xl font-bold text-gray-900">{project.name}</h1>
+                        {project.admin_name && (
+                          <p className="text-gray-600 mt-1 text-sm">Created by {project.admin_name}</p>
+                        )}
+                      </div>
+                      <span className={`px-3 py-1 text-sm rounded-full ${getStatusColor(project.status)}`}>
+                        {project.status}
+                      </span>
+                    </div>
+                  </CardHeader>
+                  
+                  <CardContent className="space-y-6">
+                    <div>
+                      <h3 className="text-base font-semibold mb-3 text-gray-900">Project Description</h3>
+                      <p className="text-gray-700 leading-relaxed text-sm">{project.description}</p>
+                    </div>
 
-      {/* Tab Content */}
-      <div>
-        {activeTab === 'overview' && (
-          <ProjectDetails project={project} showPurchaseButton={false} />
-        )}
+                    <div>
+                      <h3 className="text-base font-semibold mb-3 text-gray-900">Token Sale Progress</h3>
+                      <div className="space-y-3">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-600">Progress</span>
+                          <span className="font-medium text-gray-900">{progress.toFixed(1)}%</span>
+                        </div>
+                        <div className="w-full bg-gray-200 rounded-full h-3">
+                          <div 
+                            className="bg-blue-600 h-3 rounded-full transition-all duration-300" 
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                        <div className="flex justify-between text-sm text-gray-600">
+                          <span>Sold: {formatNumber(tokensSold)}</span>
+                          <span>Available: {formatNumber(project.available_tokens)}</span>
+                        </div>
+                      </div>
+                    </div>
 
-        {activeTab === 'tokens' && (
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Token Holders</h3>
-              {tokens.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Token ID
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          User
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Amount
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Total Value
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Purchase Date
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {tokens.map((token) => (
-                        <tr key={token.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            {token.token_id}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            User ID: {token.user_id}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {token.amount.toLocaleString()}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {formatCurrency(token.total_value)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatDate(token.created_at)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-gray-500 text-center py-4">No tokens sold yet</p>
-              )}
+                    <div className="grid md:grid-cols-2 gap-6">
+                      <div>
+                        <h3 className="text-base font-semibold mb-3 text-gray-900">Project Details</h3>
+                        <dl className="space-y-3">
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Total Tokens:</dt>
+                            <dd className="text-sm font-medium text-gray-900">{formatNumber(project.total_tokens)}</dd>
+                          </div>
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Token Price:</dt>
+                            <dd className="text-sm font-medium text-gray-900">{formatCurrency(project.token_price)}</dd>
+                          </div>
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Initial Capital:</dt>
+                            <dd className="text-sm font-medium text-gray-900">{formatCurrency(project.initial_capital)}</dd>
+                          </div>
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Created:</dt>
+                            <dd className="text-sm font-medium text-gray-900">{formatDate(project.created_at)}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                      
+                      <div>
+                        <h3 className="text-base font-semibold mb-3 text-gray-900">Performance Metrics</h3>
+                        <dl className="space-y-3">
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Total Investors:</dt>
+                            <dd className="text-sm font-medium text-gray-900">{formatNumber(investorCount)}</dd>
+                          </div>
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Tokens Sold:</dt>
+                            <dd className="text-sm font-medium text-gray-900">{formatNumber(tokensSold)}</dd>
+                          </div>
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Profit Distributions:</dt>
+                            <dd className="text-sm font-medium text-gray-900">{profitDistributionsCount}</dd>
+                          </div>
+                          <div className="flex justify-between py-1">
+                            <dt className="text-sm text-gray-600">Project ID:</dt>
+                            <dd className="text-xs font-medium font-mono text-gray-900 break-all">{project.project_id}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                    </div>
+
+                    {/* Revenue Information */}
+                    <div className="border-t pt-6">
+                      <h3 className="text-base font-semibold mb-3 text-gray-900">Revenue Information</h3>
+                      <div className="grid md:grid-cols-3 gap-4">
+                        <div className="bg-green-50 p-4 rounded-lg">
+                          <p className="text-sm text-green-600 font-medium">Funds Raised</p>
+                          <p className="text-lg font-bold text-green-700">
+                            {formatCurrency(tokensSold * project.token_price)}
+                          </p>
+                        </div>
+                        <div className="bg-blue-50 p-4 rounded-lg">
+                          <p className="text-sm text-blue-600 font-medium">Potential Revenue</p>
+                          <p className="text-lg font-bold text-blue-700">
+                            {formatCurrency(project.total_tokens * project.token_price)}
+                          </p>
+                        </div>
+                        <div className="bg-orange-50 p-4 rounded-lg">
+                          <p className="text-sm text-orange-600 font-medium">Remaining Value</p>
+                          <p className="text-lg font-bold text-orange-700">
+                            {formatCurrency(project.available_tokens * project.token_price)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Admin Sidebar */}
+              <div className="space-y-6">
+                <Card>
+                  <CardContent className="p-6">
+                    <h3 className="text-base font-semibold mb-4 text-gray-900">Admin Actions</h3>
+                    
+                    <div className="space-y-4">
+                      <div className="text-center p-4 bg-blue-50 rounded-lg">
+                        <p className="text-xl font-bold text-blue-600">
+                          {formatCurrency(project.token_price)}
+                        </p>
+                        <p className="text-sm text-gray-600">Price per Token</p>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4 text-center">
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-base font-semibold text-gray-900">{formatNumber(project.available_tokens)}</p>
+                          <p className="text-xs text-gray-600">Available</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-base font-semibold text-gray-900">{progress.toFixed(1)}%</p>
+                          <p className="text-xs text-gray-600">Sold</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 mt-6">
+                      <Button 
+                        className="w-full"
+                        onClick={() => router.push(`/dashboard/admin/projects/edit/${project.project_id}`)}
+                      >
+                        Edit Project
+                      </Button>
+                      
+                      <Button 
+                        variant="secondary" 
+                        className="w-full"
+                        onClick={() => router.push(`/dashboard/admin/projects/investor/${project.project_id}`)}
+                      >
+                        View Investors
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Enhanced Quick Stats Card */}
+                <Card>
+                  <CardContent className="p-6">
+                    <h3 className="text-base font-semibold mb-4 text-gray-900">Project Statistics</h3>
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                        <span className="text-sm text-gray-600">Total Investors</span>
+                        <span className="text-sm font-semibold text-gray-900">
+                          {loading ? (
+                            <span className="animate-pulse bg-gray-200 rounded px-2 py-1">...</span>
+                          ) : (
+                            formatNumber(investorCount)
+                          )}
+                        </span>
+                      </div>
+                      
+                      <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                        <span className="text-sm text-gray-600">Tokens Sold</span>
+                        <span className="text-sm font-semibold text-gray-900">
+                          {formatNumber(tokensSold)} / {formatNumber(project.total_tokens)}
+                        </span>
+                      </div>
+                      
+                      <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                        <span className="text-sm text-gray-600">Success Rate</span>
+                        <span className="text-sm font-semibold text-gray-900">
+                          {progress.toFixed(1)}%
+                        </span>
+                      </div>
+                      
+                      <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                        <span className="text-sm text-gray-600">Days Active</span>
+                        <span className="text-sm font-semibold text-gray-900">
+                          {Math.floor((new Date().getTime() - new Date(project.created_at).getTime()) / (1000 * 60 * 60 * 24))}
+                        </span>
+                      </div>
+                      
+                      <div className="flex justify-between items-center py-2">
+                        <span className="text-sm text-gray-600">Profit Distributions</span>
+                        <span className="text-sm font-semibold text-gray-900">
+                          {profitDistributionsCount}
+                        </span>
+                      </div>
+                      
+                      {investorCount > 0 && (
+                        <div className="mt-4 p-3 bg-green-50 rounded-lg">
+                          <p className="text-xs text-green-600 font-medium">Average Investment</p>
+                          <p className="text-sm font-bold text-green-700">
+                            {formatCurrency((tokensSold * project.token_price) / investorCount)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
             </div>
           </div>
-        )}
-
-        {activeTab === 'transactions' && (
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Transactions</h3>
-              {transactions.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Transaction ID
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Type
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          From
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          To
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Amount
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Status
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Date
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {transactions.map((transaction) => (
-                        <tr key={transaction.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            {transaction.transaction_id}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {transaction.transaction_type}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {transaction.from_username || `User ${transaction.from_user_id}`}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {transaction.to_username || `User ${transaction.to_user_id}`}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {formatCurrency(transaction.total_value)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                              transaction.status === 'completed' ? 'bg-green-100 text-green-800' :
-                              transaction.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                              transaction.status === 'approved' ? 'bg-blue-100 text-blue-800' :
-                              'bg-red-100 text-red-800'
-                            }`}>
-                              {transaction.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatDate(transaction.created_at)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-gray-500 text-center py-4">No transactions yet</p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'profits' && (
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Profit Distribution History</h3>
-              {profitHistory.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Distribution Date
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Total Profit
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Admin Share (30%)
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          User Share (70%)
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Profit per Token
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Status
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {profitHistory.map((distribution) => (
-                        <tr key={distribution.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatDate(distribution.distribution_date)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            {formatCurrency(distribution.total_profit)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {formatCurrency(distribution.admin_share)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {formatCurrency(distribution.user_share)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {formatCurrency(distribution.profit_per_token)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                              distribution.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                            }`}>
-                              {distribution.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-gray-500 text-center py-4">No profit distributions yet</p>
-              )}
-            </div>
-          </div>
-        )}
+        </main>
       </div>
     </div>
   );
-};
-
-export default AdminProjectDetailsPage;
+}

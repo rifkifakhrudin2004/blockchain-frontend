@@ -7,7 +7,8 @@ import {
   CreateProjectData, 
   PurchaseTokenData, 
   DistributeProfitData,
-  PaginationParams 
+  PaginationParams,
+  UpdateProjectData
 } from '@/types/index.types';
 import { TOKEN_KEY, USER_KEY } from './constants';
 
@@ -69,6 +70,24 @@ export const projectsAPI = {
     
   getMyProjects: (): Promise<AxiosResponse<APIResponse<any>>> =>
     api.get('/projects/admin/my-projects'),
+
+  getInvestorCount: (projectId: string): Promise<AxiosResponse<APIResponse<any>>> =>
+    api.get(`/projects/${projectId}/investors/count`),
+
+  getStats: (projectId: string): Promise<AxiosResponse<APIResponse<any>>> =>
+    api.get(`/projects/${projectId}/stats`),
+
+  getInvestors: (projectId: string): Promise<AxiosResponse<APIResponse<any>>> =>
+    api.get(`/projects/${projectId}/investors`),
+
+getTokenHolders: (projectId: string): Promise<AxiosResponse<APIResponse<any>>> =>
+    api.get(`/projects/${projectId}/token-holders`),
+
+getInvestorStats: (projectId: string): Promise<AxiosResponse<APIResponse<any>>> =>
+    api.get(`/projects/${projectId}/investor-stats`),
+
+updateProject: (projectId: string, data: UpdateProjectData): Promise<AxiosResponse<APIResponse<any>>> =>
+    api.put(`/projects/admin/${projectId}`, data),
 };
 
 // Tokens API
